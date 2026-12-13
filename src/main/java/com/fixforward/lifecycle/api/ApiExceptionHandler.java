@@ -2,6 +2,7 @@ package com.fixforward.lifecycle.api;
 
 import com.fixforward.lifecycle.service.ProductPassportClient;
 import com.fixforward.lifecycle.service.LifecycleExplanationClient;
+import com.fixforward.lifecycle.service.QuotationEvidenceClient;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -43,6 +44,21 @@ public class ApiExceptionHandler {
         HttpStatus status = ex.getStatus() == 503 ? HttpStatus.SERVICE_UNAVAILABLE : HttpStatus.BAD_GATEWAY;
         return ResponseEntity.status(status)
                 .body(Map.of("error", "AI explanation is currently unavailable"));
+    }
+
+    @ExceptionHandler(QuotationEvidenceClient.QuotationEvidenceException.class)
+    ResponseEntity<Map<String, String>> quotationFailure(
+            QuotationEvidenceClient.QuotationEvidenceException ex) {
+        if (ex.getStatus() == 401 || ex.getStatus() == 403) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("error", "Repair request quotation access could not be verified"));
+        }
+        if (ex.getStatus() == 404) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(Map.of("error", "Repair request or accepted quotation not found"));
+        }
+        return ResponseEntity.status(HttpStatus.BAD_GATEWAY)
+                .body(Map.of("error", "Quotation Service is unavailable"));
     }
 
     @ExceptionHandler(ResourceAccessException.class)

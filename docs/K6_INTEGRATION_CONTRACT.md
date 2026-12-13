@@ -44,10 +44,9 @@ The financial calculation contract must receive sourced, currency-tagged values:
 All monetary calculations use `BigDecimal`, a single ISO-4217 currency per assessment, explicit rounding, and no fabricated fallback prices. Missing inputs make the relevant option unevaluable rather than assigning a zero or guessed market price. Scores and estimated monetary values must be separate fields.
 
 ## 4. Quotation integration
+Quotation Service exposes `GET /api/v1/quotations?repairRequestId=...` and returns customer-scoped quotation details. Lifecycle forwards the original customer Bearer token and therefore relies on both services' verified customer ownership checks.
 
-Quotation Service currently exposes `GET /api/v1/quotations?repairRequestId=...` and returns quotation details including customerId, currency, subtotal, tax and total. Its current controller does not enforce customer ownership. Lifecycle must not treat a quotation response as customer-authorized until Quotation Service enforces the verified customer principal or an agreed authenticated internal API checks ownership.
-
-The integration must select only quotations for the authenticated customer and requested repair request, use the submitted/valid status agreed by the product team, and reject mixed currencies. It must not infer that the first quotation is the best quotation.
+Lifecycle uses only one quotation status for repair evidence: `ACCEPTED`. It maps that quotation's total and currency into a sourced repair estimate, records the quotation ID as `sourceReference`, and uses its creation time as `observedAt`. Submitted, cancelled and rejected quotations are ignored. A caller-supplied repair estimate is preserved and cannot be overwritten. If the dependency is unavailable or rejects the repair-request ownership check, assessment creation fails closed.
 
 ## 5. AI explanation integration
 
@@ -68,13 +67,11 @@ Completed in the current K6 PRs:
 - Product's explicit CI-only legacy HS256 option is covered by a test.
 - Product's existing Newman collection passes in CI.
 
-Still required in a deployed integration environment:
-- Real Identity-issued RS256 token accepted by Product and Lifecycle using the deployed JWKS URL.
-- Customer A cannot retrieve Customer B's product passport or assessment.
+The deployed integration should verify:
+- Real Identity-issued RS256 tokens are accepted by Product, Quotation and Lifecycle using the deployed JWKS URL.
+- Customer A cannot retrieve Customer B's product passport, quotation or assessment.
 - Invalid, expired, wrong-issuer and wrong-audience tokens are rejected by the deployed services.
-- Product 401/403/404 and timeout fail closed in the running Lifecycle-to-Product flow.
-
-Secure Quotation integration and deployed Product/AI live calls remain pending. AI explanation mock contract tests are complete; live Groq and shared-environment calls are not yet verified.
+- Product, Quotation and AI 401/403/404/timeout responses fail closed in the running integrated flow.
 
 ## 7. Deterministic lifecycle calculation rules
 
@@ -118,14 +115,10 @@ Financial alternatives are ranked by net value descending, with option name as a
 
 ### Remaining K6 business integration
 
-The Quotation Service API currently exposes quotation retrieval without a customer ownership authorization boundary. Lifecycle must not consume those records as trusted customer-authorized evidence until that boundary is secured. The engine therefore accepts provenance-tagged evidence and does not make an unauthenticated Quotation call. A secure Quotation integration is still a separate K6 completion item.
-
-AI explanations are also still separate: AI may explain these deterministic results, but must never modify the values, feasibility states or ranks.
+The secure integration boundaries are implemented. Remaining production work is deployment verification and explicit business approval of any future condition/age weighting. AI may explain results but must never modify values, feasibility states or ranks.
 
 ## Current implementation boundary
 
-The current K6 branch now contains customer JWT authentication, customer-scoped assessment retrieval and the Product passport HTTP integration. Product's matching RS256 verifier is proposed separately in PR #4. Both repositories' automated CI suites have passed at the time this document was updated, including Product Newman tests.
+The current K6 implementation contains customer JWT authentication, customer-scoped assessment retrieval, Product Passport verification, accepted-quotation repair-estimate mapping, lifecycle AI explanation integration, auditable evidence snapshots and deterministic ranking.
 
-A deployed Identity → Product → Lifecycle end-to-end run has not yet been performed. Runtime JWKS URL, issuer, audience and service URL must be confirmed in the target environment.
-
-The Lifecycle branch now contains an evidence-based deterministic calculation engine for the eight monetary options, explicit non-financial safety gates, missing-data states, auditable input snapshots and deterministic ranking. Secure Quotation integration, lifecycle AI explanations, approved domain thresholds/weights, and deployed end-to-end verification remain incomplete and must not be represented as complete.
+Runtime JWKS URL, issuer, audience, service URLs and internal AI token must be confirmed in each deployed environment. A final live deployment E2E run and optional domain-owner approval of condition/age weighting remain deployment/release gates, not missing K6 application code.

@@ -2,6 +2,7 @@ package com.fixforward.lifecycle.api;
 
 import com.fixforward.lifecycle.service.LifecycleService;
 import com.fixforward.lifecycle.service.ProductPassportClient;
+import com.fixforward.lifecycle.service.QuotationEvidenceClient;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.oauth2.jwt.Jwt;
 
@@ -76,5 +77,46 @@ class LifecycleControllerAuthenticationTest {
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> controller.create(request, jwt))
                 .isInstanceOf(IllegalArgumentException.class);
         verifyNoInteractions(productClient, service);
+    }
+
+    @Test
+    void mergesAcceptedQuotationRepairEstimateBeforeCalculation() {
+        LifecycleService service = mock(LifecycleService.class);
+        ProductPassportClient productClient = mock(ProductPassportClient.class);
+        QuotationEvidenceClient quotationClient = mock(QuotationEvidenceClient.class);
+        LifecycleController controller =
+                new LifecycleController(service, productClient, quotationClient);
+
+        UUID repairRequestId = UUID.randomUUID();
+        UUID authenticatedCustomerId = UUID.randomUUID();
+        Instant now = Instant.now();
+        QuotationEvidenceClient.MoneyEvidence repair =
+                new QuotationEvidenceClient.MoneyEvidence(
+                        new BigDecimal("12500"), "INR",
+                        "Quotation Service accepted quotation",
+                        UUID.randomUUID().toString(), now);
+        when(quotationClient.acceptedRepairEstimate(repairRequestId, "customer.token"))
+                .thenReturn(new QuotationEvidenceClient.LifecycleRequestsCreateEvidence(repair));
+
+        LifecycleRequests.Create request = new LifecycleRequests.Create(
+                UUID.randomUUID(), null, repairRequestId,
+                new BigDecimal("72"), new BigDecimal("4"), null);
+        Jwt jwt = Jwt.withTokenValue("customer.token")
+                .header("alg", "RS256")
+                .claim("userId", authenticatedCustomerId.toString())
+                .claim("roles", java.util.List.of("ROLE_CUSTOMER"))
+                .issuedAt(now)
+                .expiresAt(now.plusSeconds(600))
+                .build();
+
+        controller.create(request, jwt);
+
+        var captor = org.mockito.ArgumentCaptor.forClass(LifecycleRequests.Create.class);
+        verify(service).create(captor.capture(), eq("customer.token"));
+        assertThat(captor.getValue().inputs()).isNotNull();
+        assertThat(captor.getValue().inputs().repairEstimate().amount())
+                .isEqualByComparingTo("12500");
+        assertThat(captor.getValue().inputs().repairEstimate().sourceReference())
+                .isEqualTo(repair.sourceReference());
     }
 }

@@ -23,9 +23,13 @@ services:
       DB_USERNAME: lifecycle_user
       DB_PASSWORD: lifecycle_password
       DB_DRIVER: org.postgresql.Driver
+      JWT_JWKS_URI: ${JWT_JWKS_URI:-http://host.docker.internal:8080/oauth2/jwks}
+      JWT_ISSUER: ${JWT_ISSUER:-http://localhost:8080}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-fixforward-api}
       PRODUCT_SERVICE_URL: ${PRODUCT_SERVICE_URL:-http://host.docker.internal:8082}
       QUOTATION_SERVICE_URL: ${QUOTATION_SERVICE_URL:-http://host.docker.internal:8085}
       AI_SERVICE_URL: ${AI_SERVICE_URL:-http://host.docker.internal:8084}
+      AI_SERVICE_SHARED_TOKEN: ${AI_SERVICE_SHARED_TOKEN:-}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:

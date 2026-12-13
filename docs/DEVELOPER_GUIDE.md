@@ -29,20 +29,14 @@ Condition is 0–100; age is non-negative. The response returns feasible/infeasi
 ## Current integrations and explicit blockers
 
 ### Product Service
-
-The Product Service README documents authenticated `GET /api/products/{productId}` and `GET /api/products/{productId}/passport`, with ownership enforced using the JWT `userId` claim. However, it does not publish a machine-readable response schema or a service-to-service OAuth2 contract for Lifecycle Service. The current K6 API accepts product/customer IDs and condition/age directly; it does not claim to verify ownership or retrieve authoritative product facts. Product integration remains blocked pending a jointly approved internal API/authentication contract.
+Lifecycle verifies the product with authenticated `GET /api/products/{productId}/passport`. The original customer Bearer token is forwarded; Product Service independently derives ownership from the signed JWT `userId` claim. A 401, 403, 404 or transport failure rejects assessment creation.
 
 ### Quotation Service
 
-The approved K6 integration uses the authenticated customer's existing bearer token to call `GET /api/v1/quotations?repairRequestId={id}`. The Quotation Service enforces customer ownership for this lookup.
-
-Only a single quotation with status `ACCEPTED` is used as repair-cost evidence. Its total and currency are preserved as sourced evidence; the lifecycle calculation rejects mixed currencies rather than comparing unlike amounts. Submitted or otherwise non-accepted quotations are ignored. If multiple accepted quotations exist, or the accepted quotation lacks its ID, amount, currency or timestamp, the lookup fails closed and the assessment is not calculated with ambiguous/incomplete repair-cost evidence. Quotation Service authorization and availability failures also fail closed.
-
-The deterministic lifecycle engine remains authoritative. The quotation total is an input to the repair option calculation; it does not itself set the recommendation or ranking.
+Quotation Service is queried with the authenticated customer's original Bearer token at `GET /api/v1/quotations?repairRequestId={id}`; it enforces ownership. Only an `ACCEPTED` quotation is mapped to sourced repair-estimate evidence, using its total, currency, ID and creation time. An explicit caller-supplied repair estimate is preserved. Non-accepted quotations are ignored. If multiple accepted quotations exist, required evidence is incomplete, or either dependency is unavailable, assessment creation fails closed. The deterministic lifecycle engine remains authoritative; quotation evidence informs the repair option but does not set the recommendation or ranking.
 
 ### AI Service
-
-AI Service currently documents quotation analysis and document extraction, but no lifecycle-explanation endpoint. Its internal APIs currently use a development-only shared token, not production OAuth2. Lifecycle AI explanation integration is pending an agreed endpoint, request/response schema, authentication and source/estimate labelling. The deterministic engine remains authoritative; AI must explain, not calculate or change rankings.
+Lifecycle calls `POST /api/v1/lifecycle-explanations` with the configured internal service token. It sends only the persisted deterministic assessment snapshot. AI output is narrative-only and cannot change calculated values, ranks or feasibility. The shared-token mode is a development/deployment bridge; production service OAuth2 can replace it without changing the deterministic engine.
 
 ## Verification status
 
